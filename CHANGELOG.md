@@ -9,6 +9,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 
 ### Security
 - S-A01-01.
+- S-A09-04 (LOW, error-handler).
 - S-B1-02 (MEDIUM, queue).
 - S-B1-07 (LOW, queue).
 - S-B1-08 (LOW, queue).
