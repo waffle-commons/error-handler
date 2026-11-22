@@ -23,6 +23,7 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
         private bool $debug = false,
     ) {}
 
+    #[\Override]
     public function render(Throwable $e, ServerRequestInterface $request): ResponseInterface
     {
         $status = $this->determineStatusCode($e);
