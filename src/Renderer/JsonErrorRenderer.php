@@ -62,7 +62,9 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
             $payload['line'] = $e->getLine();
         }
 
-        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        // A message or trace that is not valid UTF-8 must not make the error path itself throw:
+        // each invalid byte becomes U+FFFD instead.
+        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $response->getBody()->write($json);
         $response->getBody()->rewind();
@@ -114,17 +116,50 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
         return 500;
     }
 
+    /**
+     * The RFC 9110 reason phrase of the status; a status without one falls back to its class title.
+     */
     private function getTitleForStatus(int $status): string
     {
         return match ($status) {
             400 => 'Bad Request',
             401 => 'Unauthorized',
+            402 => 'Payment Required',
             403 => 'Forbidden',
             404 => 'Not Found',
             405 => 'Method Not Allowed',
+            406 => 'Not Acceptable',
+            407 => 'Proxy Authentication Required',
+            408 => 'Request Timeout',
+            409 => 'Conflict',
+            410 => 'Gone',
+            411 => 'Length Required',
+            412 => 'Precondition Failed',
+            413 => 'Content Too Large',
+            414 => 'URI Too Long',
+            415 => 'Unsupported Media Type',
+            416 => 'Range Not Satisfiable',
+            417 => 'Expectation Failed',
+            421 => 'Misdirected Request',
             422 => 'Unprocessable Entity',
+            423 => 'Locked',
+            424 => 'Failed Dependency',
+            425 => 'Too Early',
+            426 => 'Upgrade Required',
+            428 => 'Precondition Required',
+            429 => 'Too Many Requests',
+            431 => 'Request Header Fields Too Large',
+            451 => 'Unavailable For Legal Reasons',
             500 => 'Internal Server Error',
-            default => 'Unknown Error',
+            501 => 'Not Implemented',
+            502 => 'Bad Gateway',
+            503 => 'Service Unavailable',
+            504 => 'Gateway Timeout',
+            505 => 'HTTP Version Not Supported',
+            507 => 'Insufficient Storage',
+            508 => 'Loop Detected',
+            511 => 'Network Authentication Required',
+            default => $status >= 500 ? 'Server Error' : 'Client Error',
         };
     }
 }

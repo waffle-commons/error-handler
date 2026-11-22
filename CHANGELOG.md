@@ -15,6 +15,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 
 ### Fixed
 - `JsonErrorRenderer::render()` carries `#[\Override]` (M-console-ops-03).
+- `JsonErrorRenderer` no longer throws on a message that is not valid UTF-8 (each invalid byte becomes U+FFFD), and every status has a title: the RFC 9110 reason phrase, else `Client Error` or `Server Error` instead of `Unknown Error` (M-console-ops-09).
 
 ### Changed
 - Depends on `waffle-commons/utils` (allowed by the perimeter).
