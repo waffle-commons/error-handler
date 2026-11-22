@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\UriInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LogLevel;
 use RuntimeException;
@@ -153,12 +154,49 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         RuntimeException $exception,
         ErrorRendererInterface $renderer,
         RecordingLogger $logger,
+        ?ServerRequestInterface $request = null,
     ): ResponseInterface {
         $handler = $this->createStub(RequestHandlerInterface::class);
         $handler->method('handle')->willThrowException($exception);
 
         $middleware = new ErrorHandlerMiddleware($renderer, $logger);
 
-        return $middleware->process($this->createStub(ServerRequestInterface::class), $handler);
+        return $middleware->process($request ?? $this->createStub(ServerRequestInterface::class), $handler);
+    }
+
+    /**
+     * A request whose URI prints Basic credentials and a token, as `(string) $uri` would.
+     */
+    private function requestWithSecrets(): ServerRequestInterface
+    {
+        $uri = $this->createConfiguredStub(UriInterface::class, [
+            'getPath' => '/account',
+            'getQuery' => 'token=abc123&page=2',
+            '__toString' => 'https://alice:s3cret@app.example/account?token=abc123&page=2',
+        ]);
+
+        return $this->createConfiguredStub(ServerRequestInterface::class, ['getUri' => $uri, 'getMethod' => 'GET']);
+    }
+
+    /**
+     * S-A01-01: a 5xx and a 4xx log line record the path and the query's names only, never the user-info or a
+     * query value.
+     *
+     * @return iterable<string, array{int}>
+     */
+    public static function loggedStatuses(): iterable
+    {
+        yield 'a server fault' => [500];
+        yield 'a client error' => [404];
+    }
+
+    #[DataProvider('loggedStatuses')]
+    public function testTheLoggedUriHoldsNoCredentialAndNoQueryValue(int $status): void
+    {
+        $logger = new RecordingLogger();
+
+        $this->process(new RuntimeException('x'), $this->renderedWith($status), $logger, $this->requestWithSecrets());
+
+        static::assertSame('/account?token=…&page=…', $logger->records[0]['context']['uri'] ?? null);
     }
 }

@@ -12,6 +12,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
 use Waffle\Commons\Contracts\ErrorHandler\ErrorRendererInterface;
+use Waffle\Commons\Utils\Http\LoggedRequestTarget;
 
 /**
  * Catches all exceptions thrown by subsequent middlewares and renders them using the configured renderer.
@@ -87,7 +88,8 @@ final readonly class ErrorHandlerMiddleware implements MiddlewareInterface
             'file' => $e->getFile(),
             'line' => $e->getLine(),
             'method' => $request->getMethod(),
-            'uri' => (string) $request->getUri(),
+            // The path and the query's names only (S-A01-01): `(string) $uri` prints the user-info, and a value may be a token.
+            'uri' => LoggedRequestTarget::of($request->getUri()->getPath(), $request->getUri()->getQuery()),
         ]);
     }
 
@@ -99,7 +101,8 @@ final readonly class ErrorHandlerMiddleware implements MiddlewareInterface
             'file' => $e->getFile(),
             'line' => $e->getLine(),
             'method' => $request->getMethod(),
-            'uri' => (string) $request->getUri(),
+            // The path and the query's names only (S-A01-01): `(string) $uri` prints the user-info, and a value may be a token.
+            'uri' => LoggedRequestTarget::of($request->getUri()->getPath(), $request->getUri()->getQuery()),
         ]);
     }
 }
