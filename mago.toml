@@ -26,6 +26,7 @@ namespace = "Waffle\\Commons\\ErrorHandler"
 permit = [
     "Waffle\\Commons\\ErrorHandler\\**",
     "Waffle\\Commons\\Contracts\\**",
+    "Waffle\\Commons\\Utils\\**",
     "@layer:core",
     "@layer:psr",
 ]

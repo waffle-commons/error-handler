@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Released in lockstep with the Waffle Commons umbrella tag.
 
+## [Unreleased]
+
+### Added
+- `JsonErrorRenderer` sends `WWW-Authenticate` with the challenge of an exception that implements the contracts' `AuthenticationChallengeExceptionInterface`, such as auth's rejected Bearer token or Basic credentials (RFC 9110 §11.6.1, FRZ-03 §10.5). The status stays the exception's code, so a voter's 403 sends no challenge; an empty challenge, or one with CR or LF, is not sent.
+
+### Security
+- S-A01-01.
+- S-A09-04 (LOW, error-handler).
+- S-B1-02 (MEDIUM, queue).
+- S-B1-07 (LOW, queue).
+- S-B1-08 (LOW, queue).
+- S-A03-04 (LOW, error-handler).
+
+### Fixed
+- `JsonErrorRenderer::render()` carries `#[\Override]` (M-console-ops-03).
+- `JsonErrorRenderer` no longer throws on a message that is not valid UTF-8 (each invalid byte becomes U+FFFD), and every status has a title: the RFC 9110 reason phrase, else `Client Error` or `Server Error` instead of `Unknown Error` (M-console-ops-09).
+
+### Changed
+- Depends on `waffle-commons/utils` (allowed by the perimeter).
+- CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
+- Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.
+- `igor.json`: `Psr\` is back among the safe namespaces, which igor's own defaults include.
+
 ## [0.1.0-beta7] — 2026-11
 
 **Theme: log severity follows the rendered status.**

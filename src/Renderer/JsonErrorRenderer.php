@@ -8,6 +8,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Throwable;
+use Waffle\Commons\Contracts\Auth\Exception\AuthenticationChallengeExceptionInterface;
 use Waffle\Commons\Contracts\ErrorHandler\ErrorRendererInterface;
 use Waffle\Commons\Contracts\Exception\Validation\ValidationExceptionInterface;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedExceptionInterface;
@@ -23,6 +24,7 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
         private bool $debug = false,
     ) {}
 
+    #[\Override]
     public function render(Throwable $e, ServerRequestInterface $request): ResponseInterface
     {
         $status = $this->determineStatusCode($e);
@@ -61,7 +63,9 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
             $payload['line'] = $e->getLine();
         }
 
-        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        // A message or trace that is not valid UTF-8 must not make the error path itself throw:
+        // each invalid byte becomes U+FFFD instead.
+        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $response->getBody()->write($json);
         $response->getBody()->rewind();
@@ -75,6 +79,16 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
             $allowedMethods = $e->getAllowedMethods();
             if ($allowedMethods !== []) {
                 $response = $response->withHeader('Allow', implode(', ', $allowedMethods));
+            }
+        }
+
+        if ($e instanceof AuthenticationChallengeExceptionInterface) {
+            // RFC 9110 §11.6.1: a 401 sends its scheme's challenge (FRZ-03 §10.5); the status stays the exception
+            // code. The contract promises a non-empty value without CR or LF; one that breaks it is not sent, so the
+            // error path never throws on a header PSR-7 refuses.
+            $challenge = $e->challenge();
+            if ($challenge !== '' && strpbrk($challenge, "\r\n") === false) {
+                $response = $response->withHeader('WWW-Authenticate', $challenge);
             }
         }
 
@@ -113,17 +127,50 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
         return 500;
     }
 
+    /**
+     * The RFC 9110 reason phrase of the status; a status without one falls back to its class title.
+     */
     private function getTitleForStatus(int $status): string
     {
         return match ($status) {
             400 => 'Bad Request',
             401 => 'Unauthorized',
+            402 => 'Payment Required',
             403 => 'Forbidden',
             404 => 'Not Found',
             405 => 'Method Not Allowed',
+            406 => 'Not Acceptable',
+            407 => 'Proxy Authentication Required',
+            408 => 'Request Timeout',
+            409 => 'Conflict',
+            410 => 'Gone',
+            411 => 'Length Required',
+            412 => 'Precondition Failed',
+            413 => 'Content Too Large',
+            414 => 'URI Too Long',
+            415 => 'Unsupported Media Type',
+            416 => 'Range Not Satisfiable',
+            417 => 'Expectation Failed',
+            421 => 'Misdirected Request',
             422 => 'Unprocessable Entity',
+            423 => 'Locked',
+            424 => 'Failed Dependency',
+            425 => 'Too Early',
+            426 => 'Upgrade Required',
+            428 => 'Precondition Required',
+            429 => 'Too Many Requests',
+            431 => 'Request Header Fields Too Large',
+            451 => 'Unavailable For Legal Reasons',
             500 => 'Internal Server Error',
-            default => 'Unknown Error',
+            501 => 'Not Implemented',
+            502 => 'Bad Gateway',
+            503 => 'Service Unavailable',
+            504 => 'Gateway Timeout',
+            505 => 'HTTP Version Not Supported',
+            507 => 'Insufficient Storage',
+            508 => 'Loop Detected',
+            511 => 'Network Authentication Required',
+            default => $status >= 500 ? 'Server Error' : 'Client Error',
         };
     }
 }
