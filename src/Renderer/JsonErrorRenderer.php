@@ -8,6 +8,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Throwable;
+use Waffle\Commons\Contracts\Auth\Exception\AuthenticationChallengeExceptionInterface;
 use Waffle\Commons\Contracts\ErrorHandler\ErrorRendererInterface;
 use Waffle\Commons\Contracts\Exception\Validation\ValidationExceptionInterface;
 use Waffle\Commons\Contracts\Routing\Exception\MethodNotAllowedExceptionInterface;
@@ -78,6 +79,16 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
             $allowedMethods = $e->getAllowedMethods();
             if ($allowedMethods !== []) {
                 $response = $response->withHeader('Allow', implode(', ', $allowedMethods));
+            }
+        }
+
+        if ($e instanceof AuthenticationChallengeExceptionInterface) {
+            // RFC 9110 §11.6.1: a 401 sends its scheme's challenge (FRZ-03 §10.5); the status stays the exception
+            // code. The contract promises a non-empty value without CR or LF; one that breaks it is not sent, so the
+            // error path never throws on a header PSR-7 refuses.
+            $challenge = $e->challenge();
+            if ($challenge !== '' && strpbrk($challenge, "\r\n") === false) {
+                $response = $response->withHeader('WWW-Authenticate', $challenge);
             }
         }
 

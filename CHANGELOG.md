@@ -7,6 +7,9 @@ Released in lockstep with the Waffle Commons umbrella tag.
 
 ## [Unreleased]
 
+### Added
+- `JsonErrorRenderer` sends `WWW-Authenticate` with the challenge of an exception that implements the contracts' `AuthenticationChallengeExceptionInterface`, such as auth's rejected Bearer token or Basic credentials (RFC 9110 §11.6.1, FRZ-03 §10.5). The status stays the exception's code, so a voter's 403 sends no challenge; an empty challenge, or one with CR or LF, is not sent.
+
 ### Security
 - S-A01-01.
 - S-A09-04 (LOW, error-handler).
