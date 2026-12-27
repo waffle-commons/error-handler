@@ -63,7 +63,7 @@ class JsonErrorRendererCoverageTest extends TestCase
             [416, 'Range Not Satisfiable'],
             [417, 'Expectation Failed'],
             [421, 'Misdirected Request'],
-            [422, 'Unprocessable Entity'],
+            [422, 'Unprocessable Content'],
             [423, 'Locked'],
             [424, 'Failed Dependency'],
             [425, 'Too Early'],
@@ -78,8 +78,10 @@ class JsonErrorRendererCoverageTest extends TestCase
             [503, 'Service Unavailable'],
             [504, 'Gateway Timeout'],
             [505, 'HTTP Version Not Supported'],
+            [506, 'Variant Also Negotiates'],
             [507, 'Insufficient Storage'],
             [508, 'Loop Detected'],
+            [510, 'Not Extended'],
             [511, 'Network Authentication Required'],
             [418, 'Client Error'], // Default case: the class title
             [599, 'Server Error'], // Default case: the class title

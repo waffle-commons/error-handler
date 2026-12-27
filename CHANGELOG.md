@@ -23,6 +23,7 @@ Released in lockstep with the Waffle Commons umbrella tag.
 - `JsonErrorRenderer` no longer throws on a message that is not valid UTF-8 (each invalid byte becomes U+FFFD), and every status has a title: the RFC 9110 reason phrase, else `Client Error` or `Server Error` instead of `Unknown Error` (M-console-ops-09).
 
 ### Changed
+- A 422 is titled `Unprocessable Content`, its RFC 9110 name (was `Unprocessable Entity`), and 506 (`Variant Also Negotiates`) and 510 (`Not Extended`) have titles of their own. A client that tells errors apart reads `status`, not `title`.
 - Depends on `waffle-commons/utils` (allowed by the perimeter).
 - CI: TruffleHog v3.100.1 (pinned with its `version:` input), igor-php 0.11.0 (pinned for every step of the igor job), Composer 2.11.2 and the Codecov CLI v11.3.2, each a fixed release.
 - Development dependencies: PHPUnit 12.5.45, psalm 6.21.4, igor-php `^0.11.0` and mago `^1.61`. `phpunit.xml` drops `cacheResult`, the PHPUnit 12.5 default.

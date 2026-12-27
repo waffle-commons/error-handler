@@ -83,7 +83,7 @@ final class JsonErrorRendererValidationTest extends TestCase
         static::assertIsString($captured);
         $payload = json_decode($captured, associative: true);
         static::assertSame(422, $payload['status']);
-        static::assertSame('Unprocessable Entity', $payload['title']);
+        static::assertSame('Unprocessable Content', $payload['title']);
         static::assertSame('payload invalid', $payload['detail']);
     }
 

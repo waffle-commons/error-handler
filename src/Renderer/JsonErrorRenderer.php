@@ -128,7 +128,8 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
     }
 
     /**
-     * The RFC 9110 reason phrase of the status; a status without one falls back to its class title.
+     * The reason phrase of the status, as RFC 9110 and the IANA registry give it; a status without one falls
+     * back to its class title.
      */
     private function getTitleForStatus(int $status): string
     {
@@ -152,7 +153,7 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
             416 => 'Range Not Satisfiable',
             417 => 'Expectation Failed',
             421 => 'Misdirected Request',
-            422 => 'Unprocessable Entity',
+            422 => 'Unprocessable Content',
             423 => 'Locked',
             424 => 'Failed Dependency',
             425 => 'Too Early',
@@ -167,8 +168,10 @@ final readonly class JsonErrorRenderer implements ErrorRendererInterface
             503 => 'Service Unavailable',
             504 => 'Gateway Timeout',
             505 => 'HTTP Version Not Supported',
+            506 => 'Variant Also Negotiates',
             507 => 'Insufficient Storage',
             508 => 'Loop Detected',
+            510 => 'Not Extended',
             511 => 'Network Authentication Required',
             default => $status >= 500 ? 'Server Error' : 'Client Error',
         };
