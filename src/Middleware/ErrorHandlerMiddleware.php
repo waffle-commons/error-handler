@@ -12,6 +12,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
 use Waffle\Commons\Contracts\ErrorHandler\ErrorRendererInterface;
+use Waffle\Commons\Utils\Http\LoggedRequestTarget;
 
 /**
  * Catches all exceptions thrown by subsequent middlewares and renders them using the configured renderer.
@@ -27,6 +28,9 @@ final readonly class ErrorHandlerMiddleware implements MiddlewareInterface
 {
     /** The first server-fault status: from here up, the entry is `critical` and carries the trace. */
     private const int SERVER_ERROR = 500;
+
+    /** How many links of the `getPrevious()` chain an entry records: a cycle or a deep wrap cannot grow it. */
+    private const int MAX_PREVIOUS = 5;
 
     private LoggerInterface $logger;
 
@@ -86,8 +90,16 @@ final readonly class ErrorHandlerMiddleware implements MiddlewareInterface
             'trace' => $e->getTraceAsString(),
             'file' => $e->getFile(),
             'line' => $e->getLine(),
+            // S-A09-04: the causes the outer exception wraps, which its trace and message do not carry.
+            'previous' => array_map(static fn(Throwable $cause): array => [
+                'class' => get_class($cause),
+                'message' => $cause->getMessage(),
+                'file' => $cause->getFile(),
+                'line' => $cause->getLine(),
+            ], $this->previousChain($e)),
             'method' => $request->getMethod(),
-            'uri' => (string) $request->getUri(),
+            // The path and the query's names only (S-A01-01): `(string) $uri` prints the user-info, and a value may be a token.
+            'uri' => LoggedRequestTarget::of($request->getUri()->getPath(), $request->getUri()->getQuery()),
         ]);
     }
 
@@ -98,8 +110,28 @@ final readonly class ErrorHandlerMiddleware implements MiddlewareInterface
             'status' => $status,
             'file' => $e->getFile(),
             'line' => $e->getLine(),
+            // S-A09-04: the classes of the wrapped causes only, so a client error stays a short entry.
+            'previous' => array_map(static fn(Throwable $cause): string => get_class($cause), $this->previousChain($e)),
             'method' => $request->getMethod(),
-            'uri' => (string) $request->getUri(),
+            // The path and the query's names only (S-A01-01): `(string) $uri` prints the user-info, and a value may be a token.
+            'uri' => LoggedRequestTarget::of($request->getUri()->getPath(), $request->getUri()->getQuery()),
         ]);
+    }
+
+    /**
+     * The causes `$e` wraps, outermost first, at most {@see self::MAX_PREVIOUS} of them.
+     *
+     * @return list<Throwable>
+     */
+    private function previousChain(Throwable $e): array
+    {
+        $chain = [];
+        $cause = $e->getPrevious();
+        while ($cause !== null && count($chain) < self::MAX_PREVIOUS) {
+            $chain[] = $cause;
+            $cause = $cause->getPrevious();
+        }
+
+        return $chain;
     }
 }

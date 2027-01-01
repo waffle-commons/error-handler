@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\UriInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LogLevel;
 use RuntimeException;
@@ -153,12 +154,120 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         RuntimeException $exception,
         ErrorRendererInterface $renderer,
         RecordingLogger $logger,
+        ?ServerRequestInterface $request = null,
     ): ResponseInterface {
         $handler = $this->createStub(RequestHandlerInterface::class);
         $handler->method('handle')->willThrowException($exception);
 
         $middleware = new ErrorHandlerMiddleware($renderer, $logger);
 
-        return $middleware->process($this->createStub(ServerRequestInterface::class), $handler);
+        return $middleware->process($request ?? $this->createStub(ServerRequestInterface::class), $handler);
+    }
+
+    /**
+     * A request whose URI prints Basic credentials and a token, as `(string) $uri` would.
+     */
+    private function requestWithSecrets(): ServerRequestInterface
+    {
+        $uri = $this->createConfiguredStub(UriInterface::class, [
+            'getPath' => '/account',
+            'getQuery' => 'token=abc123&page=2',
+            '__toString' => 'https://alice:s3cret@app.example/account?token=abc123&page=2',
+        ]);
+
+        return $this->createConfiguredStub(ServerRequestInterface::class, ['getUri' => $uri, 'getMethod' => 'GET']);
+    }
+
+    /**
+     * S-A01-01: a 5xx and a 4xx log line record the path and the query's names only, never the user-info or a
+     * query value.
+     *
+     * @return iterable<string, array{int}>
+     */
+    public static function loggedStatuses(): iterable
+    {
+        yield 'a server fault' => [500];
+        yield 'a client error' => [404];
+    }
+
+    #[DataProvider('loggedStatuses')]
+    public function testTheLoggedUriHoldsNoCredentialAndNoQueryValue(int $status): void
+    {
+        $logger = new RecordingLogger();
+
+        $this->process(new RuntimeException('x'), $this->renderedWith($status), $logger, $this->requestWithSecrets());
+
+        static::assertSame('/account?token=…&page=…', $logger->records[0]['context']['uri'] ?? null);
+    }
+
+    /**
+     * S-A09-04: a 5xx entry records each cause of the chain (class, message, file, line), bounded.
+     */
+    public function testServerFaultLogsThePreviousChainBounded(): void
+    {
+        $logger = new RecordingLogger();
+        $cause = new \LogicException('SQLSTATE[08006] connection refused');
+        $chain = $cause;
+        for ($i = 0; $i < 7; $i++) {
+            $chain = new RuntimeException('wrap ' . $i, 0, $chain);
+        }
+        $exception = new RuntimeException('Database unreachable', 0, $chain);
+
+        $this->process($exception, $this->renderedWith(500), $logger);
+
+        $previous = $logger->records[0]['context']['previous'] ?? null;
+        static::assertIsArray($previous);
+        static::assertCount(5, $previous);
+        static::assertSame(
+            [
+                'class' => RuntimeException::class,
+                'message' => 'wrap 6',
+                'file' => $chain->getFile(),
+                'line' => $chain->getLine(),
+            ],
+            $previous[0],
+        );
+    }
+
+    public function testServerFaultLogsTheRootCause(): void
+    {
+        $logger = new RecordingLogger();
+        $cause = new \LogicException('SQLSTATE[08006] connection refused');
+
+        $this->process(new RuntimeException('Database unreachable', 0, $cause), $this->renderedWith(503), $logger);
+
+        static::assertSame(
+            [[
+                'class' => \LogicException::class,
+                'message' => 'SQLSTATE[08006] connection refused',
+                'file' => $cause->getFile(),
+                'line' => $cause->getLine(),
+            ]],
+            $logger->records[0]['context']['previous'] ?? null,
+        );
+    }
+
+    /**
+     * S-A09-04: a 4xx entry records the classes of the chain, without their messages.
+     */
+    public function testClientErrorLogsThePreviousClasses(): void
+    {
+        $logger = new RecordingLogger();
+        $exception = new RuntimeException('Invalid payload', 0, new \JsonException('Syntax error'));
+
+        $this->process($exception, $this->renderedWith(400), $logger);
+
+        static::assertSame([\JsonException::class], $logger->records[0]['context']['previous'] ?? null);
+    }
+
+    public function testAnExceptionWithoutCauseLogsAnEmptyChain(): void
+    {
+        $logger = new RecordingLogger();
+
+        $this->process(new RuntimeException('x'), $this->renderedWith(500), $logger);
+        $this->process(new RuntimeException('x'), $this->renderedWith(404), $logger);
+
+        static::assertSame([], $logger->records[0]['context']['previous'] ?? null);
+        static::assertSame([], $logger->records[1]['context']['previous'] ?? null);
     }
 }
